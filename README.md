@@ -9,6 +9,7 @@ Ele parte do servidor de tarefas construído na trilha de MCP (playlist
 | Branch | Aula | O que entra |
 | --- | --- | --- |
 | `aula-00-ponto-de-partida` | 0 | O servidor de tarefas, como terminou a trilha de MCP |
+| `aula-01a-prompt-vago` | 1 | Um pedido vira tarefa, com um system prompt vago |
 
 Para ir a um passo: `git checkout aula-01a-prompt-vago`
 
@@ -45,3 +46,15 @@ defina a variável `MODELO_CLAUDE`.
 Os arquivos da trilha de MCP continuam aqui: `servidor.py` (servidor de
 tarefas), `cliente.py`, `chat.py` e os exemplos das primeiras etapas.
 O README da trilha de MCP explica cada um.
+
+## Aula 1, passo A: um system prompt vago
+
+`interpretar.py` recebe um pedido em português e pede ao Claude para
+transformá-lo numa tarefa, com um system prompt vago.
+
+```
+python interpretar.py "pagar a conta de luz sexta"
+```
+
+Rode o mesmo pedido três vezes e compare as respostas. O formato muda a cada
+vez, e um programa não consegue usar o que voltou.

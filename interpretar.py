@@ -1,0 +1,46 @@
+"""Aula 1, passo A: um system prompt vago.
+
+Este programa recebe um pedido em português ("pagar a conta de luz sexta")
+e pede ao Claude para transformá-lo numa tarefa.
+
+O system prompt aqui é de propósito VAGO, do jeito que muita gente escreve.
+Rode o mesmo pedido algumas vezes e repare: o formato da resposta muda,
+o Claude puxa conversa, e o nosso programa não tem como usar a resposta.
+
+Antes de rodar, defina a variável de ambiente ANTHROPIC_API_KEY.
+
+Uso:
+    python interpretar.py "pagar a conta de luz sexta"
+"""
+
+import os
+import sys
+
+from anthropic import Anthropic
+
+# Modelo usado na trilha. Para trocar, defina a variável MODELO_CLAUDE.
+MODELO = os.environ.get("MODELO_CLAUDE", "claude-sonnet-5-5")
+
+# O system prompt vago: diz quem o Claude é, mas não diz o que entregar.
+SISTEMA = "Você é um assistente de tarefas. Ajude o usuário com o pedido dele."
+
+
+def interpretar(pedido: str) -> str:
+    """Manda o pedido ao Claude e devolve o texto da resposta."""
+    cliente = Anthropic()  # lê a chave de ANTHROPIC_API_KEY sozinho
+    resposta = cliente.messages.create(
+        model=MODELO,
+        max_tokens=300,
+        system=SISTEMA,  # o system prompt vai aqui, separado da conversa
+        messages=[{"role": "user", "content": pedido}],
+    )
+    return resposta.content[0].text
+
+
+if __name__ == "__main__":
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        print("Defina a variável de ambiente ANTHROPIC_API_KEY antes de rodar.")
+        sys.exit(1)
+
+    pedido = " ".join(sys.argv[1:]) or input("Pedido: ")
+    print(interpretar(pedido))
