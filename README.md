@@ -10,6 +10,7 @@ Ele parte do servidor de tarefas construído na trilha de MCP (playlist
 | --- | --- | --- |
 | `aula-00-ponto-de-partida` | 0 | O servidor de tarefas, como terminou a trilha de MCP |
 | `aula-01a-prompt-vago` | 1 | Um pedido vira tarefa, com um system prompt vago |
+| `aula-01b-prompt-especificacao` | 1 | O system prompt reescrito como especificação |
 
 Para ir a um passo: `git checkout aula-01a-prompt-vago`
 
@@ -58,3 +59,16 @@ python interpretar.py "pagar a conta de luz sexta"
 
 Rode o mesmo pedido três vezes e compare as respostas. O formato muda a cada
 vez, e um programa não consegue usar o que voltou.
+
+## Aula 1, passo B: o system prompt como especificação
+
+`interpretar.py` agora tem um system prompt escrito como especificação:
+papel, contexto, formato da resposta, regras (com o motivo de cada uma) e o
+que fazer quando não dá. A função `ler_resposta` confere se a resposta
+seguiu o formato.
+
+```
+python interpretar.py "pagar a conta de luz sexta"
+python interpretar.py "comprar pão e pagar o boleto"
+python interpretar.py "qual é a capital da França?"
+```
