@@ -30,11 +30,13 @@ def interpretar(pedido: str) -> str:
     cliente = Anthropic()  # lê a chave de ANTHROPIC_API_KEY sozinho
     resposta = cliente.messages.create(
         model=MODELO,
-        max_tokens=300,
+        max_tokens=2000,  # inclui os tokens do raciocínio (thinking), não só a resposta
         system=SISTEMA,  # o system prompt vai aqui, separado da conversa
         messages=[{"role": "user", "content": pedido}],
     )
-    return resposta.content[0].text
+    # A resposta é uma lista de blocos. Com thinking ligado (o padrão neste
+    # modelo), o primeiro bloco é o raciocínio; o texto vem depois.
+    return "".join(bloco.text for bloco in resposta.content if bloco.type == "text")
 
 
 if __name__ == "__main__":
