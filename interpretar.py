@@ -6,6 +6,7 @@ e pede ao Claude para transformá-lo numa tarefa.
 O system prompt aqui é de propósito VAGO, do jeito que muita gente escreve.
 Rode o mesmo pedido algumas vezes e repare: o formato da resposta muda,
 o Claude puxa conversa, e o nosso programa não tem como usar a resposta.
+Por isso, neste passo, nada é gravado no servidor de tarefas (servidor.py).
 
 Antes de rodar, defina a variável de ambiente ANTHROPIC_API_KEY.
 
@@ -46,3 +47,9 @@ if __name__ == "__main__":
 
     pedido = " ".join(sys.argv[1:]) or input("Pedido: ")
     print(interpretar(pedido))
+
+    # O objetivo do programa é gravar a tarefa no nosso servidor MCP de
+    # tarefas. Mas onde, nessa resposta, estão o título e o prazo? Não há
+    # como saber, então o programa não grava nada. O passo B resolve isso.
+    print("\n---\nNada foi gravado no servidor de tarefas: o programa não sabe "
+          "onde estão o título e o prazo nessa resposta.")

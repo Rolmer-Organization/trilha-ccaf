@@ -57,4 +57,5 @@ python interpretar.py "pagar a conta de luz sexta"
 ```
 
 Rode o mesmo pedido três vezes e compare as respostas. O formato muda a cada
-vez, e um programa não consegue usar o que voltou.
+vez, e um programa não consegue usar o que voltou: por isso nada é gravado
+no servidor de tarefas.
