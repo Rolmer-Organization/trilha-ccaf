@@ -81,11 +81,14 @@ def interpretar(pedido: str, sistema: str | None = None) -> str:
     cliente = Anthropic()
     resposta = cliente.messages.create(
         model=MODELO,
-        max_tokens=200,
+        max_tokens=2000,  # inclui os tokens do raciocínio (thinking), não só a resposta
         system=sistema or montar_sistema(date.today()),
         messages=[{"role": "user", "content": pedido}],
     )
-    return resposta.content[0].text.strip()
+    # A resposta é uma lista de blocos. Com thinking ligado (o padrão neste
+    # modelo), o primeiro bloco é o raciocínio; o texto vem depois.
+    texto = "".join(bloco.text for bloco in resposta.content if bloco.type == "text")
+    return texto.strip()
 
 
 def data_valida(texto: str) -> bool:
