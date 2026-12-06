@@ -5,6 +5,9 @@ Ele expõe os três tipos de recurso do protocolo:
   - recursos (resources): dados que o aplicativo pode ler
   - prompts: modelos de pedido prontos para o usuário
 
+Trilha CCA-F, aula 1: a tarefa ganhou um prazo (data AAAA-MM-DD ou
+SEM_PRAZO), porque o interpretar.py agora grava aqui o título E o prazo.
+
 Importante: no transporte stdio, a saída padrão é o canal do protocolo.
 Nunca use print() neste arquivo; para depurar, escreva em sys.stderr.
 """
@@ -31,13 +34,18 @@ class Tarefa(TypedDict):
 
     id: int
     titulo: str
+    prazo: str  # data AAAA-MM-DD ou SEM_PRAZO
     concluida: bool
 
 
 def carregar() -> list[Tarefa]:
     if not ARQUIVO.exists():
         return []
-    return json.loads(ARQUIVO.read_text(encoding="utf-8"))
+    tarefas = json.loads(ARQUIVO.read_text(encoding="utf-8"))
+    # Tarefas gravadas antes da aula 1 não têm prazo: completamos aqui.
+    for tarefa in tarefas:
+        tarefa.setdefault("prazo", "SEM_PRAZO")
+    return tarefas
 
 
 def salvar(tarefas: list[Tarefa]) -> None:
@@ -52,11 +60,19 @@ def salvar(tarefas: list[Tarefa]) -> None:
 
 
 @mcp.tool()
-def adicionar_tarefa(titulo: str) -> Tarefa:
-    """Adiciona uma tarefa nova à lista e devolve a tarefa criada."""
+def adicionar_tarefa(titulo: str, prazo: str = "SEM_PRAZO") -> Tarefa:
+    """Adiciona uma tarefa nova à lista e devolve a tarefa criada.
+
+    O prazo é uma data no formato AAAA-MM-DD, ou SEM_PRAZO.
+    """
     tarefas = carregar()
     proximo_id = max((t["id"] for t in tarefas), default=0) + 1
-    tarefa: Tarefa = {"id": proximo_id, "titulo": titulo, "concluida": False}
+    tarefa: Tarefa = {
+        "id": proximo_id,
+        "titulo": titulo,
+        "prazo": prazo,
+        "concluida": False,
+    }
     tarefas.append(tarefa)
     salvar(tarefas)
     return tarefa
@@ -98,7 +114,7 @@ def resumo() -> str:
         f"Concluídas: {len(tarefas) - len(pendentes)}",
         f"Pendentes: {len(pendentes)}",
     ]
-    linhas += [f"- [{t['id']}] {t['titulo']}" for t in pendentes]
+    linhas += [f"- [{t['id']}] {t['titulo']} (prazo: {t['prazo']})" for t in pendentes]
     return "\n".join(linhas)
 
 

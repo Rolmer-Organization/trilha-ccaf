@@ -65,10 +65,16 @@ vez, e um programa não consegue usar o que voltou.
 `interpretar.py` agora tem um system prompt escrito como especificação:
 papel, contexto, formato da resposta, regras (com o motivo de cada uma) e o
 que fazer quando não dá. A função `ler_resposta` confere se a resposta
-seguiu o formato.
+seguiu o formato e, se ela for uma tarefa, a função `gravar` grava o título
+e o prazo no servidor MCP de tarefas (`servidor.py`, por stdio). Quem chama
+a ferramenta é o programa, e não o Claude: o Claude só interpreta o pedido.
 
 ```
 python interpretar.py "pagar a conta de luz sexta"
 python interpretar.py "comprar pão e pagar o boleto"
 python interpretar.py "qual é a capital da França?"
+python cliente.py listar
 ```
+
+O servidor de tarefas ganhou um prazo em cada tarefa (data AAAA-MM-DD ou
+`SEM_PRAZO`). Tarefas gravadas antes ficam com `SEM_PRAZO`.
