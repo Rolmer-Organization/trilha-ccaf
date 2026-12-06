@@ -10,21 +10,33 @@ especificação de software. Ele diz:
   5. exceções  - o que fazer quando não dá para cumprir o pedido
 
 Como a resposta agora tem formato definido, o programa consegue CONFERIR
-a resposta (função ler_resposta) em vez de só imprimir o que veio.
+a resposta (função ler_resposta) e, se ela estiver dentro da especificação,
+GRAVAR a tarefa no nosso servidor MCP de tarefas (função gravar).
 
 Antes de rodar, defina a variável de ambiente ANTHROPIC_API_KEY.
 
 Uso:
     python interpretar.py "pagar a conta de luz sexta"
+    python cliente.py listar      (para ver a tarefa gravada no servidor)
 """
 
+import asyncio
 import os
 import sys
 from datetime import date
+from pathlib import Path
 
 from anthropic import Anthropic
+from mcp import Client, StdioServerParameters
 
 MODELO = os.environ.get("MODELO_CLAUDE", "claude-sonnet-5-5")
+
+# O servidor de tarefas da trilha de MCP. O nosso programa o inicia por
+# stdio, do mesmo jeito que o cliente.py faz.
+SERVIDOR = StdioServerParameters(
+    command=sys.executable,
+    args=[str(Path(__file__).parent / "servidor.py")],
+)
 
 # Guardamos o prompt vago do passo A para poder comparar os dois.
 SISTEMA_VAGO = "Você é um assistente de tarefas. Ajude o usuário com o pedido dele."
@@ -123,6 +135,23 @@ def ler_resposta(texto: str) -> dict:
     raise ValueError("a resposta não segue nenhum dos três formatos")
 
 
+async def gravar(titulo: str, prazo: str) -> dict:
+    """Grava a tarefa no servidor MCP de tarefas e devolve a tarefa criada.
+
+    Repare em quem chama a ferramenta: é o NOSSO programa, e não o Claude.
+    O Claude só interpretou o pedido; o programa conferiu a resposta e,
+    só então, gravou. Deixar o próprio Claude chamar ferramentas é assunto
+    para mais adiante na trilha.
+    """
+    async with Client(SERVIDOR) as cliente:
+        resultado = await cliente.call_tool(
+            "adicionar_tarefa", {"titulo": titulo, "prazo": prazo}
+        )
+    if resultado.is_error:
+        raise RuntimeError(resultado.content[0].text)
+    return resultado.structured_content
+
+
 if __name__ == "__main__":
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("Defina a variável de ambiente ANTHROPIC_API_KEY antes de rodar.")
@@ -132,7 +161,19 @@ if __name__ == "__main__":
     texto = interpretar(pedido)
     print(f"Resposta do Claude: {texto}")
 
+    # 1. Conferir: só o que está dentro da especificação segue adiante.
     try:
-        print(f"Dentro da especificação: {ler_resposta(texto)}")
+        lido = ler_resposta(texto)
     except ValueError as erro:
-        print(f"Fora da especificação: {erro}")
+        print(f"Fora da especificação: {erro}. Nada foi gravado.")
+        sys.exit(1)
+
+    # 2. Agir: cada um dos três formatos tem um caminho no programa.
+    if lido["tipo"] == "TAREFA":
+        tarefa = asyncio.run(gravar(lido["titulo"], lido["prazo"]))
+        print(f"Gravada no servidor de tarefas: [{tarefa['id']}] "
+              f"{tarefa['titulo']} (prazo: {tarefa['prazo']})")
+    elif lido["tipo"] == "ESCLARECER":
+        print(f"Antes de gravar, o programa pergunta: {lido['texto']}")
+    else:
+        print(f"Não é um pedido de tarefa ({lido['texto']}). Nada foi gravado.")

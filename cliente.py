@@ -28,7 +28,8 @@ SERVIDOR_HTTP = "http://127.0.0.1:8000/mcp"
 
 def mostrar_tarefa(tarefa: dict) -> None:
     marca = "x" if tarefa["concluida"] else " "
-    print(f"  [{marca}] {tarefa['id']}. {tarefa['titulo']}")
+    prazo = tarefa.get("prazo", "SEM_PRAZO")
+    print(f"  [{marca}] {tarefa['id']}. {tarefa['titulo']}  (prazo: {prazo})")
 
 
 async def chamar(cliente: Client, nome: str, argumentos: dict):
