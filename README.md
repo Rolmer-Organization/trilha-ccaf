@@ -13,6 +13,7 @@ Ele parte do servidor de tarefas construído na trilha de MCP (playlist
 | `aula-01b-prompt-especificacao` | 1 | O system prompt reescrito como especificação |
 | `aula-01c-testando-o-prompt` | 1 | Casos de teste e placar para o prompt |
 | `aula-02a-exemplos` | 2 | Exemplos no prompt (few-shot) e medição de tokens |
+| `aula-02b-raciocinio` | 2 | Raciocínio (thinking) ligado e desligado, em datas difíceis |
 
 Para ir a um passo: `git checkout aula-01a-prompt-vago`
 
@@ -110,3 +111,21 @@ python testar_prompt.py exemplos
 
 Cada execução faz 33 chamadas à API. Repare que os exemplos aumentam os
 tokens de ENTRADA de toda chamada.
+
+## Aula 2, passo B: raciocínio (thinking) e quanto ele custa
+
+Nos modelos atuais, o "pensar passo a passo" vem embutido: é o thinking
+adaptativo, ligado por padrão. `chamar_claude` ganhou o parâmetro `pensar`:
+com `True`, o thinking adaptativo; com `False`, nenhum raciocínio antes da
+resposta (`thinking: {"type": "between_tools"}`).
+
+O system prompt ganhou regras para datas (semana, dia útil, mês que vem), e
+`testar_datas.py` roda 5 pedidos de data difícil com e sem raciocínio:
+
+```
+python testar_datas.py sem_pensar
+python testar_datas.py pensando
+```
+
+Cada execução faz 15 chamadas à API. Compare o placar e os tokens de
+raciocínio: eles são cobrados como tokens de saída.

@@ -1,4 +1,4 @@
-"""Aula 2, passo A: testando o prompt com e sem exemplos.
+"""Aula 2: testando o prompt com e sem exemplos (e com ou sem raciocínio).
 
 Roda a lista de casos de teste contra um system prompt e confere cada
 resposta. Cada caso roda algumas vezes, porque o modelo pode responder
@@ -12,6 +12,9 @@ Compare os prompts:
     python testar_prompt.py especificacao     (o prompt da aula 1)
     python testar_prompt.py exemplos          (o mesmo prompt + 5 exemplos)
     python testar_prompt.py vago              (o prompt vago, se quiser)
+
+A partir do passo B, dá para desligar o raciocínio (thinking):
+    python testar_prompt.py exemplos sem_pensar
 
 Atenção: cada caso é uma chamada à API, e a API é cobrada.
 Com 11 casos e 3 repetições, são 33 chamadas por execução.
@@ -113,15 +116,16 @@ def mostrar_tokens(total: dict, chamadas: int) -> None:
     print(f"Custo estimado desta execução ({MODELO}): US$ {custo:.4f}")
 
 
-def rodar(casos: list[dict], sistema: str, nome: str) -> None:
+def rodar(casos: list[dict], sistema: str, nome: str, pensar: bool = True) -> None:
     """Roda os casos contra um system prompt e mostra placar e tokens."""
     acertos = 0
     total = {"entrada": 0, "saida": 0, "raciocinio": 0}
 
-    print(f"Testando '{nome}': {len(casos)} casos x {REPETICOES} repetições\n")
+    modo = "pensando" if pensar else "sem pensar"
+    print(f"Testando '{nome}', {modo}: {len(casos)} casos x {REPETICOES} repetições\n")
     for caso in casos:
         for _ in range(REPETICOES):
-            texto, uso = chamar_claude(caso["pedido"], sistema)
+            texto, uso = chamar_claude(caso["pedido"], sistema, pensar)
             for chave in total:
                 total[chave] += uso[chave]
             falha = conferir(caso, texto)
@@ -152,7 +156,8 @@ def main() -> None:
         sistema = SISTEMA_VAGO
     else:
         sistema = montar_sistema(hoje, com_exemplos=(qual == "exemplos"))
-    rodar(montar_casos(hoje), sistema, qual)
+    pensar = not (len(sys.argv) > 2 and sys.argv[2] == "sem_pensar")
+    rodar(montar_casos(hoje), sistema, qual, pensar)
 
 
 if __name__ == "__main__":

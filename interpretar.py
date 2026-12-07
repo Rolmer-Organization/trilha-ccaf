@@ -1,19 +1,25 @@
-"""Aula 2, passo A: exemplos no prompt (few-shot).
+"""Aula 2, passo B: raciocínio (thinking) e quanto ele custa.
 
-O mesmo programa da aula 1, agora com EXEMPLOS no system prompt.
+Alguns pedidos pedem conta de verdade: "o último dia útil do mês",
+"a quarta da semana que vem", "daqui a três semanas". Para acertar, o
+modelo precisa pensar em passos: que dia é hoje, quando começa a semana
+que vem, que dia da semana cai o fim do mês...
 
-A especificação da aula 1 já diz o formato da resposta. Mas algumas coisas
-são difíceis de descrever só com regras, como o "jeito" do título: tirar o
-"me lembra de", não repetir a data, trocar "pro" por "para". Para isso, um
-punhado de exemplos funciona melhor do que mais um parágrafo de regras.
+Nos modelos atuais do Claude, esse "pensar passo a passo" (o antigo
+chain-of-thought) já vem embutido: é o THINKING ADAPTATIVO. O Claude
+decide sozinho quanto pensar. Ele vem ligado por padrão, e os tokens de
+raciocínio são cobrados como tokens de saída.
 
-A documentação da Anthropic recomenda de 3 a 5 exemplos, dentro de tags
-<exemplos>, parecidos com os pedidos reais e variados entre si.
+Neste passo, a função chamar_claude ganha o parâmetro pensar:
+    pensar=True   thinking adaptativo (o padrão do modelo)
+    pensar=False  sem raciocínio antes da resposta
+
+O testar_datas.py compara os dois: acerto E custo.
 
 Antes de rodar, defina a variável de ambiente ANTHROPIC_API_KEY.
 
 Uso:
-    python interpretar.py "me lembra de mandar o orçamento pro cliente amanhã"
+    python interpretar.py "pagar o aluguel no último dia útil do mês"
     python cliente.py listar      (para ver a tarefa gravada no servidor)
 """
 
@@ -114,6 +120,14 @@ O prazo é uma data no formato AAAA-MM-DD, ou SEM_PRAZO.
   semana sem data é a próxima ocorrência depois de hoje.
 - Se o pedido não fala em prazo, use SEM_PRAZO. Não invente um prazo, porque
   um prazo errado faz o usuário perder um compromisso.
+- A semana vai de segunda a domingo. "Semana que vem" é a semana que começa
+  na próxima segunda-feira.
+- Dia útil é de segunda a sexta. Não considere feriados, porque o programa
+  não tem a lista de feriados da cidade do usuário.
+- "Mês que vem" é o mês seguinte ao de hoje. Um dia do mês atual que já
+  passou (por exemplo, "último dia útil do mês" depois desse dia) vale para
+  o mês seguinte.
+- "Daqui a N dias" ou "daqui a N semanas" conta a partir de hoje.
 </regras>
 
 <excecoes>
@@ -133,25 +147,42 @@ O prazo é uma data no formato AAAA-MM-DD, ou SEM_PRAZO.
     return sistema
 
 
-def chamar_claude(pedido: str, sistema: str) -> tuple[str, dict]:
+def chamar_claude(pedido: str, sistema: str, pensar: bool = True) -> tuple[str, dict]:
     """Manda o pedido ao Claude e devolve (texto da resposta, tokens usados).
 
-    Os tokens vêm no campo usage da resposta. É com eles que a gente mede
-    quanto cada técnica custa:
-      entrada    - tokens que mandamos (system prompt + pedido). Exemplos
-                   no prompt aumentam este número em TODA chamada.
-      saida      - tokens que o Claude escreveu, incluindo o raciocínio
+    pensar=True  -> thinking adaptativo: o Claude raciocina antes de responder
+                    quando acha que vale a pena. É o padrão deste modelo.
+    pensar=False -> "between_tools": nenhum raciocínio antes da resposta.
+                    (Ele só pensaria entre chamadas de ferramenta, e aqui
+                    não há ferramentas.) É mais barato e mais rápido.
+
+    Os tokens vêm no campo usage da resposta:
+      entrada    - tokens que mandamos (system prompt + pedido)
+      saida      - tokens que o Claude escreveu, INCLUINDO o raciocínio
       raciocinio - a parte da saída que foi raciocínio (thinking)
     """
+    if pensar:
+        thinking = {"type": "adaptive"}
+    else:
+        thinking = {"type": "between_tools"}
+
     cliente = Anthropic()
     resposta = cliente.messages.create(
         model=MODELO,
-        max_tokens=2000,  # inclui os tokens do raciocínio (thinking), não só a resposta
+        # max_tokens é o teto de TUDO que o Claude escreve: raciocínio + resposta.
+        # Com raciocínio ligado, deixe folga, senão a resposta é cortada.
+        max_tokens=8000,
+        thinking=thinking,
         system=sistema,
         messages=[{"role": "user", "content": pedido}],
     )
-    # A resposta é uma lista de blocos. Com thinking ligado (o padrão neste
-    # modelo), o primeiro bloco é o raciocínio; o texto vem depois.
+    # Se bater no teto, a resposta veio cortada. Avisamos, em vez de
+    # fingir que está tudo bem.
+    if resposta.stop_reason == "max_tokens":
+        print("        (aviso: a resposta bateu no max_tokens e veio cortada)")
+
+    # A resposta é uma lista de blocos. Com raciocínio, o primeiro bloco é o
+    # thinking; o texto vem depois. Por isso escolhemos os blocos pelo TIPO.
     texto = "".join(bloco.text for bloco in resposta.content if bloco.type == "text")
 
     # Nem toda resposta traz o detalhe do raciocínio, por isso o getattr.
