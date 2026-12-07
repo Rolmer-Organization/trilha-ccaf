@@ -12,6 +12,7 @@ Ele parte do servidor de tarefas construído na trilha de MCP (playlist
 | `aula-01a-prompt-vago` | 1 | Um pedido vira tarefa, com um system prompt vago |
 | `aula-01b-prompt-especificacao` | 1 | O system prompt reescrito como especificação |
 | `aula-01c-testando-o-prompt` | 1 | Casos de teste e placar para o prompt |
+| `aula-02a-exemplos` | 2 | Exemplos no prompt (few-shot) e medição de tokens |
 
 Para ir a um passo: `git checkout aula-01a-prompt-vago`
 
@@ -91,3 +92,21 @@ python testar_prompt.py especificacao
 ```
 
 Cada execução faz 21 chamadas à API.
+
+## Aula 2, passo A: exemplos no prompt (few-shot)
+
+O system prompt ganhou cinco exemplos, dentro da tag `<exemplos>`. Eles
+ensinam o que é difícil de dizer só com regras: o jeito do título (sem "me
+lembra de", sem a data, "para" em vez de "pro") e as respostas de
+`ESCLARECER` e `FORA_DO_ESCOPO`.
+
+`testar_prompt.py` tem agora 11 casos (os 7 da aula 1 e 4 que conferem o
+título) e mostra os tokens gastos e o custo estimado. Compare:
+
+```
+python testar_prompt.py especificacao
+python testar_prompt.py exemplos
+```
+
+Cada execução faz 33 chamadas à API. Repare que os exemplos aumentam os
+tokens de ENTRADA de toda chamada.

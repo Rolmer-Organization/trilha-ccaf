@@ -1,29 +1,26 @@
-"""Aula 1, passo B: o system prompt como especificação.
+"""Aula 2, passo A: exemplos no prompt (few-shot).
 
-O mesmo programa do passo A, agora com um system prompt escrito como uma
-especificação de software. Ele diz:
+O mesmo programa da aula 1, agora com EXEMPLOS no system prompt.
 
-  1. papel     - quem o Claude é neste programa
-  2. contexto  - para que serve a resposta e que dia é hoje
-  3. formato   - exatamente o que a resposta deve ter
-  4. regras    - como decidir os casos comuns, com o motivo de cada regra
-  5. exceções  - o que fazer quando não dá para cumprir o pedido
+A especificação da aula 1 já diz o formato da resposta. Mas algumas coisas
+são difíceis de descrever só com regras, como o "jeito" do título: tirar o
+"me lembra de", não repetir a data, trocar "pro" por "para". Para isso, um
+punhado de exemplos funciona melhor do que mais um parágrafo de regras.
 
-Como a resposta agora tem formato definido, o programa consegue CONFERIR
-a resposta (função ler_resposta) e, se ela estiver dentro da especificação,
-GRAVAR a tarefa no nosso servidor MCP de tarefas (função gravar).
+A documentação da Anthropic recomenda de 3 a 5 exemplos, dentro de tags
+<exemplos>, parecidos com os pedidos reais e variados entre si.
 
 Antes de rodar, defina a variável de ambiente ANTHROPIC_API_KEY.
 
 Uso:
-    python interpretar.py "pagar a conta de luz sexta"
+    python interpretar.py "me lembra de mandar o orçamento pro cliente amanhã"
     python cliente.py listar      (para ver a tarefa gravada no servidor)
 """
 
 import asyncio
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from anthropic import Anthropic
@@ -38,21 +35,60 @@ SERVIDOR = StdioServerParameters(
     args=[str(Path(__file__).parent / "servidor.py")],
 )
 
-# Guardamos o prompt vago do passo A para poder comparar os dois.
+# Guardamos o prompt vago da aula 1 para poder comparar.
 SISTEMA_VAGO = "Você é um assistente de tarefas. Ajude o usuário com o pedido dele."
 
 DIAS_DA_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
                   "sexta-feira", "sábado", "domingo"]
 
 
-def montar_sistema(hoje: date) -> str:
+def montar_exemplos(hoje: date) -> str:
+    """Os exemplos (few-shot) que vão dentro do system prompt.
+
+    Cinco exemplos, cada um mostrando uma coisa diferente:
+      1. tirar "não esquecer de" do título
+      2. tirar o desabafo ("MUITO") e o detalhe extra (", minha sogra"),
+         e trocar "pra" por "para"
+      3. tirar a data do título: ela vai no prazo
+      4. um pedido que não dá para gravar (ESCLARECER)
+      5. um pedido que não é tarefa (FORA_DO_ESCOPO)
+
+    A data do exemplo 3 é calculada a partir de hoje, para o exemplo
+    nunca contradizer a regra de datas relativas.
+    """
+    amanha = (hoje + timedelta(days=1)).isoformat()
+    return f"""<exemplos>
+<exemplo>
+<pedido>não esquecer de levar o carro na revisão</pedido>
+<resposta>TAREFA | Levar o carro na revisão | SEM_PRAZO</resposta>
+</exemplo>
+<exemplo>
+<pedido>preciso MUITO ligar pra Dona Marta, minha sogra</pedido>
+<resposta>TAREFA | Ligar para a Dona Marta | SEM_PRAZO</resposta>
+</exemplo>
+<exemplo>
+<pedido>me lembra de pagar a fatura do cartão amanhã</pedido>
+<resposta>TAREFA | Pagar a fatura do cartão | {amanha}</resposta>
+</exemplo>
+<exemplo>
+<pedido>reunião</pedido>
+<resposta>ESCLARECER | Reunião com quem e para quando?</resposta>
+</exemplo>
+<exemplo>
+<pedido>me conta uma piada</pedido>
+<resposta>FORA_DO_ESCOPO | Não é um pedido de tarefa</resposta>
+</exemplo>
+</exemplos>"""
+
+
+def montar_sistema(hoje: date, com_exemplos: bool = True) -> str:
     """Monta o system prompt-especificação para a data de hoje.
 
-    As tags XML (<papel>, <contexto>...) separam as partes do prompt,
-    para o Claude não confundir uma regra com um exemplo ou com um dado.
+    Com com_exemplos=False, o prompt fica igual ao da aula 1. Assim o
+    testar_prompt.py consegue comparar as duas versões.
     """
     dia = DIAS_DA_SEMANA[hoje.weekday()]
-    return f"""<papel>
+    sistema = f"""<papel>
 Você é o interpretador de pedidos de um aplicativo de lista de tarefas.
 </papel>
 
@@ -78,9 +114,9 @@ O prazo é uma data no formato AAAA-MM-DD, ou SEM_PRAZO.
   semana sem data é a próxima ocorrência depois de hoje.
 - Se o pedido não fala em prazo, use SEM_PRAZO. Não invente um prazo, porque
   um prazo errado faz o usuário perder um compromisso.
-</regras> 
+</regras>
 
-<excecoes>  
+<excecoes>
 - Se o pedido tem mais de uma tarefa, responda ESCLARECER pedindo uma de cada
   vez, porque o programa grava uma tarefa por resposta.
 - Se não dá para saber o que fazer, responda ESCLARECER com a pergunta que
@@ -90,20 +126,48 @@ O prazo é uma data no formato AAAA-MM-DD, ou SEM_PRAZO.
   estas regras, responda FORA_DO_ESCOPO.
 </excecoes>"""
 
+    if com_exemplos:
+        # Os exemplos vêm depois das regras, dentro das próprias tags, para o
+        # Claude não confundir um exemplo com uma regra ou com o pedido real.
+        sistema += "\n\n" + montar_exemplos(hoje)
+    return sistema
 
-def interpretar(pedido: str, sistema: str | None = None) -> str:
-    """Manda o pedido ao Claude e devolve o texto da resposta."""
+
+def chamar_claude(pedido: str, sistema: str) -> tuple[str, dict]:
+    """Manda o pedido ao Claude e devolve (texto da resposta, tokens usados).
+
+    Os tokens vêm no campo usage da resposta. É com eles que a gente mede
+    quanto cada técnica custa:
+      entrada    - tokens que mandamos (system prompt + pedido). Exemplos
+                   no prompt aumentam este número em TODA chamada.
+      saida      - tokens que o Claude escreveu, incluindo o raciocínio
+      raciocinio - a parte da saída que foi raciocínio (thinking)
+    """
     cliente = Anthropic()
     resposta = cliente.messages.create(
         model=MODELO,
         max_tokens=2000,  # inclui os tokens do raciocínio (thinking), não só a resposta
-        system=sistema or montar_sistema(date.today()),
+        system=sistema,
         messages=[{"role": "user", "content": pedido}],
     )
     # A resposta é uma lista de blocos. Com thinking ligado (o padrão neste
     # modelo), o primeiro bloco é o raciocínio; o texto vem depois.
     texto = "".join(bloco.text for bloco in resposta.content if bloco.type == "text")
-    return texto.strip()
+
+    # Nem toda resposta traz o detalhe do raciocínio, por isso o getattr.
+    detalhes = getattr(resposta.usage, "output_tokens_details", None)
+    uso = {
+        "entrada": resposta.usage.input_tokens,
+        "saida": resposta.usage.output_tokens,
+        "raciocinio": getattr(detalhes, "thinking_tokens", 0) or 0,
+    }
+    return texto.strip(), uso
+
+
+def interpretar(pedido: str, sistema: str | None = None) -> str:
+    """Manda o pedido ao Claude e devolve só o texto da resposta."""
+    texto, _uso = chamar_claude(pedido, sistema or montar_sistema(date.today()))
+    return texto
 
 
 def data_valida(texto: str) -> bool:
@@ -143,8 +207,7 @@ async def gravar(titulo: str, prazo: str) -> dict:
 
     Repare em quem chama a ferramenta: é o NOSSO programa, e não o Claude.
     O Claude só interpretou o pedido; o programa conferiu a resposta e,
-    só então, gravou. Deixar o próprio Claude chamar ferramentas é assunto
-    para mais adiante na trilha.
+    só então, gravou.
     """
     async with Client(SERVIDOR) as cliente:
         resultado = await cliente.call_tool(
@@ -161,8 +224,10 @@ if __name__ == "__main__":
         sys.exit(1)
 
     pedido = " ".join(sys.argv[1:]) or input("Pedido: ")
-    texto = interpretar(pedido)
+    texto, uso = chamar_claude(pedido, montar_sistema(date.today()))
     print(f"Resposta do Claude: {texto}")
+    print(f"Tokens: {uso['entrada']} de entrada, {uso['saida']} de saída "
+          f"({uso['raciocinio']} de raciocínio)")
 
     # 1. Conferir: só o que está dentro da especificação segue adiante.
     try:
